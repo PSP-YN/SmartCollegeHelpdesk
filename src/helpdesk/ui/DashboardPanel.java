@@ -33,6 +33,7 @@ import static helpdesk.ui.HelpdeskFrame.*;
  * </ol>
  */
 public final class DashboardPanel extends JPanel {
+    private static final long serialVersionUID = 1L;
 
     private final HelpdeskController controller;
     private final HelpdeskFrame      frame;
@@ -590,6 +591,7 @@ public final class DashboardPanel extends JPanel {
      * Shows Chair label + "Available" when empty; name + type + wait timer when occupied.
      */
     private static final class ChairSlot extends JPanel {
+        private static final long serialVersionUID = 1L;
         private final JLabel indexLabel;
         private final JLabel nameLabel;
         private final JLabel typeLabel;

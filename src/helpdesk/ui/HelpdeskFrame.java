@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@code LinkedBlockingQueue}, and the timer drains that queue here.
  */
 public final class HelpdeskFrame extends JFrame {
+    private static final long serialVersionUID = 1L;
 
     // Colour palette — Navy Blue Dark (Option B)  ─────────────────────────────
     // Clean light workspace with a restrained amber identity and high-contrast text.
@@ -124,7 +125,7 @@ public final class HelpdeskFrame extends JFrame {
         title.setForeground(TEXT_PRIMARY);
         header.add(title, BorderLayout.WEST);
 
-        JLabel sub = new JLabel("ReentrantLock  |  Semaphore  |  CountDownLatch  |  FIFO Queue   ");
+        JLabel sub = new JLabel("Threads  |  Semaphores  |  Mutual Exclusion  |  FIFO Queue   ");
         sub.setFont(new Font("Segoe UI", Font.PLAIN, 11));
         sub.setForeground(ACCENT_BLUE);
         header.add(sub, BorderLayout.EAST);
@@ -157,7 +158,7 @@ public final class HelpdeskFrame extends JFrame {
         String id   = String.format("S%03d", n);
         String name = "Student-" + n;
         Request req = new Request(id, name, RequestType.randomType());
-        Thread  t   = new Thread(new StudentWorker(controller, req, 0), "Worker-" + id);
+        Thread  t   = new Thread(new StudentWorker(controller, req), "Worker-" + id);
         t.setDaemon(true);
         t.start();
     }
@@ -177,24 +178,19 @@ public final class HelpdeskFrame extends JFrame {
         System.exit(0);
     }
 
-    /** Resets the simulation: shuts down the old controller, creates a fresh one, restarts. */
+    /** Resets the simulation by opening a fresh frame with a fresh controller.
+     * The old controller is permanently shut down and must never be reused. */
     public void doReset() {
         uiTimer.stop();
         controller.shutdown();
-        try { if (assistantThread != null) assistantThread.join(1500); }
-        catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+        dispose();
 
-        // Publish RESET event on old controller so panels clear themselves
-        controller.publishEvent(UiEvent.reset());
-        drainEvents();
-
-        // Restart with a fresh controller state — reuse existing HelpdeskController
-        // instance is not possible (fields are final); restart the assistant thread.
-        studentSeq.set(1);
-        startAssistant();
-        uiTimer.start();
-        dashboard.onReset();
-        syncMonitor.onReset();
-        history.onReset();
+        // A controller owns one lifecycle. Reusing it after shutdown would leave
+        // running=false and the restarted assistant would exit immediately.
+        // A new frame also rebuilds every panel against the new controller.
+        SwingUtilities.invokeLater(() -> {
+            HelpdeskFrame freshFrame = new HelpdeskFrame(new HelpdeskController());
+            freshFrame.setVisible(true);
+        });
     }
 }

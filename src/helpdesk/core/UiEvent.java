@@ -40,13 +40,13 @@ public final class UiEvent {
         /** submitRequest() rejected the request because the queue was at MAX_WAITING. */
         REQUEST_REJECTED,
 
-        /** takeNextRequest() dequeued the request and signalled the student via calledSignal. */
+        /** takeNextRequest() removed the request from the queue and called the student. */
         STUDENT_CALLED,
 
-        /** StudentWorker unblocked from awaitCalled() and began simulating service. */
+        /** AssistantWorker began simulating service for this request. */
         SERVICE_STARTED,
 
-        /** StudentWorker finished Thread.sleep() and called markCompleted(). */
+        /** The controller recorded that service for this request has completed. */
         SERVICE_COMPLETED,
 
         /** The queue is empty and the assistant is blocking on the semaphore. */
@@ -163,7 +163,7 @@ public final class UiEvent {
 
     /**
      * Published by {@link HelpdeskController#takeNextRequest} after it dequeues
-     * the request and counts down the student's {@code calledSignal}.
+     * the request and marks the student as called.
      */
     public static UiEvent studentCalled(String studentId, String studentName,
                                         RequestType type) {
@@ -174,8 +174,7 @@ public final class UiEvent {
     }
 
     /**
-     * Published by {@link StudentWorker} immediately after it unblocks from
-     * {@code awaitCalled()} and before it begins {@code Thread.sleep()}.
+     * Published by {@link AssistantWorker} when service of the request begins.
      */
     public static UiEvent serviceStarted(String studentId, String studentName,
                                          RequestType type) {
@@ -186,7 +185,7 @@ public final class UiEvent {
     }
 
     /**
-     * Published by {@link StudentWorker} after it calls {@code markCompleted()}.
+     * Published by {@link HelpdeskController} after service has completed.
      */
     public static UiEvent serviceCompleted(String studentId, String studentName,
                                            RequestType type) {

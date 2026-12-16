@@ -1,99 +1,112 @@
 # Smart College Helpdesk — Project Plan
 
-**OS Mini-Project | Java 17 | Java Swing | 3-member team**
+**Course:** Operating Systems, III Semester
+**Implementation:** Java 17 and Java Swing
+**Problem model:** Sleeping Assistant / Producer–Consumer
 
----
+## 1. Objective
 
-## Overview
+Simulate a college helpdesk with one assistant and three waiting chairs. Student threads arrive independently and submit requests. The assistant serves accepted requests in the order they arrived.
 
-A desktop simulation of a college helpdesk with one assistant and three waiting chairs. Students submit requests (Marks Correction, Exam Registration, Attendance, Fees, Certificate). The assistant serves one student at a time; up to three others may wait. Additional arrivals are rejected if all waiting chairs are full.
+- One student can be in service.
+- Up to three additional students can wait.
+- A new arrival is rejected when all waiting chairs are occupied.
+- The assistant blocks when there is no waiting request.
 
----
+## 2. Interface retained
 
-## Synchronization Algorithm
+The original Swing interface remains in place with three tabs:
 
-### Shared objects
-- `ArrayDeque<Request> waitingQueue` — FIFO waiting queue
-- `MAX_WAITING = 3` — maximum waiting students
-- `ReentrantLock queueLock` — mutex protecting the queue
-- `Semaphore waitingRequests = new Semaphore(0)` — signals the assistant
+1. **Dashboard:** assistant status, counters, waiting-chair cards, activity feed, add/burst/reset/stop controls, and service-speed slider.
+2. **Sync Monitor:** mutex state, semaphore permits, queue occupancy, assistant state, and explanations of the OS concepts.
+3. **History:** request details, status filters, outcomes, and average waiting/service times.
 
-### Student arrival flow
-1. Create a Request (ID, name, type, arrival time, two CountDownLatches).
-2. Acquire `queueLock`.
-3. If `queue.size() < 3`: add to queue; else reject.
-4. Release `queueLock`.
-5. If accepted: `waitingRequests.release()`.
-6. `request.awaitCalled()` — block until the assistant signals this student.
-7. Simulate service: `Thread.sleep(duration)`.
-8. `controller.completeCurrentRequest()` + `request.markCompleted()`.
-9. If rejected: `request.markRejected()` and exit.
+The simplification is in the synchronization and worker logic. The dashboard layout and visual design are not replaced.
 
-### Assistant flow
-1. `waitingRequests.acquire()` — blocks if no permits (zero CPU spin).
-2. Acquire `queueLock` → `waitingQueue.pollFirst()` → release lock.
-3. Set `currentRequest`, `assistantStatus = "SERVING"`.
-4. `request.markCalled()` → counts down `calledSignal` → student unblocks.
-5. `request.awaitCompleted()` → blocks until student finishes service.
-6. Loop back to step 1.
+## 3. Operating-system concepts
 
-### Correctness rules
-- Capacity check and insertion in one critical section.
-- Semaphore and UI events always published outside the lock.
-- Per-request latches ensure only the correct student is unblocked.
-- `try/finally` on every lock acquisition.
-- Graceful shutdown: `running = false` + one extra semaphore permit.
+| Concept | Implementation |
+|---|---|
+| Multithreading | StudentWorker and AssistantWorker run as Java threads |
+| Producer–Consumer | Students produce requests; assistant consumes them |
+| Bounded buffer | ArrayDeque stores a maximum of three waiting requests |
+| Counting semaphore | emptySlots starts at 3; waitingRequests starts at 0 |
+| Binary semaphore / mutex | mutex starts at 1 and protects the queue |
+| Critical section | Queue insertion, removal, and snapshots |
+| Mutual exclusion | Only one thread accesses the queue at a time |
+| Blocking | Assistant blocks on waitingRequests.acquire() |
+| FIFO | addLast() and pollFirst() preserve arrival order |
+| Race condition prevention | mutex and emptySlots protect shared queue state |
+| UI thread safety | UiEvent messages are drained by a Swing Timer on the EDT |
 
----
+## 4. Semaphore design
 
-## Task Allocation
+### Initial values
 
-| Member | Responsibility |
-|--------|---------------|
-| Member 1 | Request model (Request, RequestType, RequestStatus), StudentWorker, per-request latches |
-| Member 2 | HelpdeskController (lock + semaphore), AssistantWorker, shutdown, HelpdeskSyncTest |
-| Member 3 | Swing UI (HelpdeskFrame, DashboardPanel, SyncMonitorPanel, HistoryPanel), EDT event bridge |
+- **emptySlots = 3:** all three waiting chairs are free.
+- **waitingRequests = 0:** no requests are waiting.
+- **mutex = 1:** the shared queue is unlocked.
 
----
+### Producer: student thread
 
-## Implementation Phases
+1. Increment total arrivals.
+2. Try to acquire emptySlots.
+3. If no permit is available, mark the request rejected.
+4. Acquire mutex.
+5. Add the request to the back of the queue using addLast().
+6. Release mutex in a finally block.
+7. Publish the accepted event and release waitingRequests.
 
-1. Agree on queue rules and thread lifecycle.
-2. Create model classes and compile.
-3. Implement bounded queue and lock.
-4. Add semaphore and AssistantWorker.
-5. Add StudentWorker and per-request latches.
-6. Test backend from HelpdeskSyncTest (console).
-7. Add UiEvent bridge.
-8. Build Swing dashboard.
-9. Add SyncMonitor and History panels.
-10. Test concurrency, full queue, FIFO, reset, shutdown.
+### Consumer: assistant thread
 
----
+1. Acquire waitingRequests; block if the value is zero.
+2. Acquire mutex.
+3. Remove the oldest request using pollFirst().
+4. Release mutex in a finally block.
+5. Release emptySlots because a waiting chair is now free.
+6. Simulate service and mark the request completed.
+7. Repeat until shutdown.
 
-## Test Cases
+## 5. Architecture
 
-| # | Scenario | Expected |
-|---|----------|----------|
-| 1 | No students | Assistant SLEEPING, semaphore=0 |
-| 2 | One student | Assistant wakes, serves, returns to SLEEPING |
-| 3 | Busy + 3 arrivals | All 3 chairs occupied |
-| 4 | 4th arrival while full | REJECTED; queue unchanged |
-| 5 | Simultaneous burst | Never > 3 in queue |
-| 6 | FIFO order | Served in submission order |
-| 7 | Service completion | Next waiting student served |
-| 8 | Queue empties | Assistant blocks again |
-| 9 | Reset/Shutdown | All threads exit cleanly |
-| 10 | GUI responsiveness | UI remains interactive during bursts |
+- **Main:** starts the Swing application or the automatic test.
+- **HelpdeskController:** owns the queue, three semaphores, counters, status, and event queue.
+- **StudentWorker:** represents one arriving student.
+- **AssistantWorker:** represents the single assistant.
+- **Request / RequestType / RequestStatus:** store request data and lifecycle state.
+- **UiEvent:** carries messages from worker threads to the interface.
+- **HelpdeskFrame:** creates the original three-tab window and coordinates shutdown.
+- **DashboardPanel:** displays the helpdesk dashboard and controls.
+- **SyncMonitorPanel:** displays semaphore and queue state.
+- **HistoryPanel:** displays request history and timing summaries.
+- **HelpdeskSyncTest:** checks queue capacity, rejection, completion, and FIFO order without opening the GUI.
 
----
+## 6. Test cases
 
-## Demonstration Sequence
+| Test | Expected result |
+|---|---|
+| Empty queue | Assistant blocks on waitingRequests |
+| One arrival | Assistant wakes and serves the student |
+| Three waiting students | All three waiting places are occupied |
+| Further arrivals | Requests are rejected |
+| Multiple accepted requests | Assistant serves them in FIFO order |
+| Queue becomes empty | Assistant returns to waiting |
+| Shutdown | Semaphore release wakes a blocked assistant |
 
-1. Launch — show assistant waiting (SLEEPING).
-2. Add one student — show wake-up and service.
-3. While serving — add three students (chairs fill).
-4. Add another — show rejection.
-5. Service ends — next student served (FIFO).
-6. Queue empties — assistant sleeps again.
-7. Open Sync Monitor — explain lock, semaphore, latches live.
+## 7. Run
+
+Linux:
+```bash
+./run.sh
+./run.sh --test
+```
+
+Windows:
+```bat
+run.bat
+run.bat --test
+```
+
+## 8. Scope and limitations
+
+This is a classroom simulation, not a production college helpdesk. It uses in-memory data and has no database, login, network connection, or real student records. The waiting queue is limited to three requests; the student being served is outside that limit.
