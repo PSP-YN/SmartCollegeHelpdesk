@@ -62,8 +62,8 @@ public final class HelpdeskFrame extends JFrame {
 
         setTitle("Smart College Helpdesk — OS Simulation");
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
-        setSize(1240, 820);
-        setMinimumSize(new Dimension(1050, 700));
+        setSize(1240, 700);
+        setMinimumSize(new Dimension(1050, 620));
         setLocationRelativeTo(null);
         getContentPane().setBackground(BG_DARK);
 
