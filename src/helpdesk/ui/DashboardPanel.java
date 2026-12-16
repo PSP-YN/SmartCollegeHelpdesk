@@ -117,12 +117,15 @@ public final class DashboardPanel extends JPanel {
     }
 
     private JPanel buildCenter() {
-        JPanel center = new JPanel(new BorderLayout(0, 10));
+        // Keep waiting-chair cards compact instead of stretching them to fill the dashboard.
+        JPanel center = new JPanel();
+        center.setLayout(new BoxLayout(center, BoxLayout.Y_AXIS));
         center.setBackground(BG_DARK);
 
-        // Fix 4: chair height 100px, no status dot — handled inside ChairSlot
         JPanel chairRow = new JPanel(new GridLayout(1, CHAIRS, 12, 0));
         chairRow.setBackground(BG_DARK);
+        chairRow.setPreferredSize(new Dimension(0, 156));
+        chairRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 156));
         for (int i = 0; i < CHAIRS; i++) {
             chairs[i] = new ChairSlot(i + 1);
             chairRow.add(chairs[i]);
@@ -130,15 +133,19 @@ public final class DashboardPanel extends JPanel {
 
         JLabel chairTitle = sectionLabel("Waiting Chairs  (max " + CHAIRS + ")");
         JPanel chairSection = titled(chairTitle, chairRow);
-        center.add(chairSection, BorderLayout.CENTER);
+        chairSection.setAlignmentX(Component.LEFT_ALIGNMENT);
+        chairSection.setMaximumSize(new Dimension(Integer.MAX_VALUE, 194));
+        center.add(chairSection);
+        center.add(Box.createVerticalStrut(14));
 
-        // Fix 6: button bar — primary group left, destructive group right
         JPanel controlsArea = new JPanel(new BorderLayout(0, 10));
         controlsArea.setBackground(BG_DARK);
         controlsArea.add(buildButtonBar(), BorderLayout.NORTH);
         controlsArea.add(buildSpeedPanel(), BorderLayout.SOUTH);
-        center.add(controlsArea, BorderLayout.SOUTH);
-
+        controlsArea.setAlignmentX(Component.LEFT_ALIGNMENT);
+        controlsArea.setMaximumSize(new Dimension(Integer.MAX_VALUE, 145));
+        center.add(controlsArea);
+        center.add(Box.createVerticalGlue());
         return center;
     }
 
@@ -658,7 +665,7 @@ public final class DashboardPanel extends JPanel {
         }
 
         private void repaintCard(boolean fill) {
-            setBackground(fill ? new Color(16, 30, 60) : BG_CARD);
+            setBackground(fill ? new Color(255, 243, 230) : BG_CARD);
             setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(fill ? ACCENT_BLUE : BORDER_COLOR, fill ? 2 : 1, true),
                     new EmptyBorder(8, 10, 8, 10)));
