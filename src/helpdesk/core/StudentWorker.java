@@ -1,120 +1,103 @@
+
 package helpdesk.core;
 
 import helpdesk.model.Request;
 
 /**
- * Simulates a single student arriving at the helpdesk and waiting for service.
+ * Simulates an individual student arriving at the helpdesk.
  *
- * <h2>Thread coordination protocol</h2>
- * <ol>
- *   <li>Publishes a {@link UiEvent#studentArrived} event and calls
- *       {@link HelpdeskController#submitRequest(Request)}.</li>
- *   <li>If <b>rejected</b>: marks the request rejected and exits. The queue was
- *       already full; no further coordination is needed.</li>
- *   <li>If <b>accepted</b>: blocks on {@link Request#awaitCalled()} until the
- *       assistant thread dequeues <em>this exact request</em> and counts down
- *       its {@code calledSignal} via {@link Request#markCalled()}. Using a
- *       per-request {@link java.util.concurrent.CountDownLatch} ensures that
- *       only the student who owns that request is unblocked — not every waiting
- *       student at once.</li>
- *   <li>Publishes {@link UiEvent#serviceStarted} and simulates work via
- *       {@code Thread.sleep(simulatedServiceDurationMillis)}.</li>
- *   <li>Calls {@link HelpdeskController#completeCurrentRequest()} (guarded by
- *       an identity check on {@link HelpdeskController#getCurrentRequest()}) to
- *       clear the controller's serving slot.</li>
- *   <li>Calls {@link Request#markCompleted()}, which counts down
- *       {@code completedSignal} and unblocks the AssistantWorker so it can
- *       proceed to the next request.</li>
- *   <li>Publishes {@link UiEvent#serviceCompleted}.</li>
- * </ol>
- *
- * <p><b>Important:</b> This class never touches {@code waitingQueue},
- * {@code queueLock}, or {@code waitingRequests} directly. All synchronization
- * is delegated to {@link HelpdeskController} or the per-request latches.
+ * Each student runs on a separate thread.
  */
 public final class StudentWorker implements Runnable {
 
     private final HelpdeskController controller;
-    private final Request             request;
-    private final int                 simulatedServiceDurationMillis;
+    private final Request request;
+    private final int simulatedServiceDurationMillis;
 
-    /**
-     * @param controller                   the shared helpdesk controller
-     * @param request                      the pre-built request this student will submit
-     * @param simulatedServiceDurationMillis milliseconds the student "works" at the desk
-     *                                     (passed to {@code Thread.sleep})
-     */
-    public StudentWorker(HelpdeskController controller,
-                         Request            request,
-                         int                simulatedServiceDurationMillis) {
-        this.controller                    = controller;
-        this.request                       = request;
+    public StudentWorker(
+            HelpdeskController controller,
+            Request request,
+            int simulatedServiceDurationMillis) {
+
+        this.controller = controller;
+        this.request = request;
         this.simulatedServiceDurationMillis = simulatedServiceDurationMillis;
     }
-
-    // -------------------------------------------------------------------------
 
     @Override
     public void run() {
 
-        // 1. Announce arrival ------------------------------------------------
-        controller.publishEvent(UiEvent.studentArrived(
-                request.getStudentId(),
-                request.getStudentName(),
-                request.getRequestType()));
+        // 1. Announce student arrival.
+        controller.publishEvent(
+                UiEvent.studentArrived(
+                        request.getStudentId(),
+                        request.getStudentName(),
+                        request.getRequestType()));
 
-        // 2. Submit request to the controller --------------------------------
+        // 2. Submit request to the helpdesk.
         boolean accepted = controller.submitRequest(request);
 
         if (!accepted) {
-            // Queue was full; mark the request and exit.
-            // HelpdeskController already published REQUEST_REJECTED.
             request.markRejected();
             return;
         }
 
-        // 3. Wait until the assistant calls THIS request via calledSignal ----
-        //    awaitCalled() restores the interrupt flag and returns false
-        //    if interrupted; we treat that as a graceful shutdown signal.
+        // 3. Wait until the assistant calls this student.
         boolean called = request.awaitCalled();
-        if (!called || !controller.isRunning()) {
-            // Interrupted or helpdesk shut down before we were called.
+
+        if (!called) {
             return;
         }
 
-        // 4. We have been called — service is now in progress ----------------
-        controller.publishEvent(UiEvent.serviceStarted(
-                request.getStudentId(),
-                request.getStudentName(),
-                request.getRequestType()));
+        if (!controller.isRunning()) {
+            return;
+        }
 
-        // 5. Simulate the actual work at the desk ----------------------------
-        if (simulatedServiceDurationMillis > 0) {
-            try {
+        // 4. Student has been called.
+        controller.publishEvent(
+                UiEvent.serviceStarted(
+                        request.getStudentId(),
+                        request.getStudentName(),
+                        request.getRequestType()));
+
+        boolean interrupted = false;
+
+        try {
+
+            // 5. Simulate service duration.
+            if (simulatedServiceDurationMillis > 0) {
                 Thread.sleep(simulatedServiceDurationMillis);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
             }
 
-            // 6. Complete the controller's serving slot --------------------------
+        } catch (InterruptedException e) {
+
+            interrupted = true;
+
+        } finally {
+
+            // 6. Release the assistant's current service slot.
             if (controller.getCurrentRequest() == request) {
                 controller.completeCurrentRequest();
             }
 
-            // 7. Count down completedSignal → unblocks the AssistantWorker -------
+            // 7. Signal the assistant that service has ended.
             request.markCompleted();
-        } else {
-            // Service duration is driven by AssistantWorker; wait until it finishes.
-            if (!request.awaitCompleted() || !controller.isRunning()) {
-                return;
-            }
         }
 
-        // 8. Notify the UI ---------------------------------------------------
-        controller.publishEvent(UiEvent.serviceCompleted(
-                request.getStudentId(),
-                request.getStudentName(),
-                request.getRequestType()));
+        // 8. Publish completion event.
+        if (!interrupted) {
+            controller.publishEvent(
+                    UiEvent.serviceCompleted(
+                            request.getStudentId(),
+                            request.getStudentName(),
+                            request.getRequestType()));
+        } else {
+            controller.publishEvent(
+                    UiEvent.info(
+                            "Service interrupted for "
+                                    + request.getStudentName()));
+
+            Thread.currentThread().interrupt();
+        }
     }
 }
