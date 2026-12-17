@@ -21,6 +21,7 @@ import static helpdesk.ui.HelpdeskFrame.*;
  * are diagnostic snapshots — they may change immediately after reading.
  */
 public final class SyncMonitorPanel extends JPanel {
+    private static final long serialVersionUID = 1L;
 
     private final HelpdeskController controller;
 
@@ -55,13 +56,13 @@ public final class SyncMonitorPanel extends JPanel {
         JPanel row = new JPanel(new GridLayout(1, 4, 12, 0));
         row.setBackground(BG_DARK);
 
-        row.add(telCard("🔒  Mutex (ReentrantLock)",
+        row.add(telCard("🔒  Mutex (Semaphore)",
                 lblMutexState,
-                "queueLock guards every read\nand write of the FIFO queue.\nHeld only during size-check\nand addLast / pollFirst."));
+                "mutex protects every read\nand write of the FIFO queue.\nHeld only during queue access\nand released in a finally block."));
 
-        row.add(telCard("🎫  Semaphore Permits",
+        row.add(telCard("🎫  Request / Free Permits",
                 lblSemPermits,
-                "Counts requests in the queue\nthat have not yet been picked\nup. 0 = assistant sleeping.\nReleased on accept, acquired\nbefore dequeue."));
+                "First number: waiting requests.\nSecond number: free waiting chairs.\nA student releases a request permit.\nThe assistant acquires it before\nremoving the oldest request."));
 
         JPanel qCard = telCard("📦  Queue Occupancy",
                 lblQueueOcc,
@@ -80,68 +81,58 @@ public final class SyncMonitorPanel extends JPanel {
         JPanel p = new JPanel(new GridLayout(1, 3, 12, 0));
         p.setBackground(BG_DARK);
 
-        p.add(explainCard("🔐  ReentrantLock",
+        p.add(explainCard("🔐  Mutex Semaphore",
                 ACCENT_BLUE,
                 new String[]{
                     "What it does",
-                    "Ensures only one thread reads or writes the waiting",
-                    "queue at a time (mutual exclusion).",
+                    "Allows only one thread to change the shared queue.",
+                    "This is called mutual exclusion.",
                     "",
                     "Why it is needed",
-                    "ArrayDeque is not thread-safe. Without a lock, two",
-                    "students could both see 'size < 3' and both enqueue,",
-                    "overflowing the capacity limit.",
+                    "ArrayDeque is not thread-safe. Two students must",
+                    "not change it at the same time.",
                     "",
                     "How it works here",
-                    "Every submitRequest(), takeNextRequest(), and",
-                    "getQueueSnapshot() wraps the queue access in",
-                    "lock() … try { … } finally { unlock() }.",
+                    "mutex starts with 1 permit. A thread calls acquire()",
+                    "before using the queue and release() after it is done.",
+                    "The queue operations form the critical section.",
                     "",
-                    "The semaphore and UI events are always published",
-                    "after unlock() to keep the critical section short."
+                    "The try/finally block always releases the mutex."
                 }));
 
-        p.add(explainCard("🎫  Semaphore",
+        p.add(explainCard("🎫  Counting Semaphores",
                 ACCENT_GREEN,
                 new String[]{
-                    "What it does",
-                    "Lets the assistant thread sleep with zero CPU use",
-                    "until a student places a request.",
+                    "What they do",
+                    "Count free chairs and waiting student requests.",
                     "",
-                    "Why it is needed",
-                    "Without a semaphore the assistant would spin in a",
-                    "busy loop checking the queue — wasting CPU cycles.",
+                    "emptySlots starts at 3. A student reserves one",
+                    "before entering the queue. The assistant releases",
+                    "one when it removes a student from the queue.",
                     "",
-                    "How it works here",
-                    "Initial permits = 0.  On each accepted enqueue, the",
-                    "student calls waitingRequests.release() (+1 permit).",
-                    "The assistant calls waitingRequests.acquire() and",
-                    "blocks until a permit is available.",
+                    "waitingRequests starts at 0. Each accepted student",
+                    "releases one permit. The assistant acquires one",
+                    "before removing a request.",
                     "",
-                    "On shutdown, one extra permit is released so the",
-                    "assistant can unblock and exit cleanly."
+                    "acquire() blocks when no permit is available.",
+                    "This avoids busy-waiting and saves CPU time."
                 }));
 
-        p.add(explainCard("⏱  CountDownLatch",
+        p.add(explainCard("📦  Bounded FIFO Queue",
                 ACCENT_PURPLE,
                 new String[]{
                     "What it does",
-                    "Provides per-request coordination between a specific",
-                    "student thread and the assistant.",
-                    "",
-                    "Why it is needed",
-                    "With many students waiting, a plain notify() would",
-                    "wake a random student. Each request needs its own",
-                    "signal so only the called student proceeds.",
+                    "Stores up to three students who are waiting.",
+                    "The student being served is not counted here.",
                     "",
                     "How it works here",
-                    "calledSignal (count=1): counted down when the",
-                    "assistant dequeues THIS request. Only this student's",
-                    "awaitCalled() unblocks.",
+                    "addLast() places a new request at the back.",
+                    "pollFirst() removes the oldest request at the front.",
+                    "This is First In, First Out (FIFO).",
                     "",
-                    "completedSignal (count=1): counted down by the",
-                    "student after finishing. The assistant waits here",
-                    "before picking the next request."
+                    "If all three chairs are occupied, the next",
+                    "student is rejected. The emptySlots semaphore",
+                    "prevents the queue from becoming too large."
                 }));
 
         return p;
@@ -213,7 +204,7 @@ public final class SyncMonitorPanel extends JPanel {
         lblMutexState.setForeground(locked ? ACCENT_RED : ACCENT_GREEN);
 
         int permits = controller.getSemaphorePermits();
-        lblSemPermits.setText(String.valueOf(permits));
+        lblSemPermits.setText(permits + " / " + controller.getEmptySlots());
 
         int qSize = controller.getQueueSnapshot().size();
         lblQueueOcc.setText(qSize + " / 3");

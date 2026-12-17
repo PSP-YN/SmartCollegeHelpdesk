@@ -9,7 +9,6 @@ import helpdesk.model.Request;
  * Each student runs on a separate thread.
  */
 public final class StudentWorker implements Runnable {
-
     private final HelpdeskController controller;
     private final Request request;
     private final int simulatedServiceDurationMillis;

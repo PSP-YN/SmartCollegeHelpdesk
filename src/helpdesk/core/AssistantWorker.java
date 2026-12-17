@@ -11,7 +11,6 @@ import helpdesk.model.Request;
  * completion signal before accepting the next request.
  */
 public final class AssistantWorker implements Runnable {
-
     private final HelpdeskController controller;
 
     public AssistantWorker(HelpdeskController controller) {
@@ -52,6 +51,8 @@ public final class AssistantWorker implements Runnable {
 
                 // The assistant can now take the next request.
 
+                Thread.sleep(controller.getServiceDurationMillis());
+                controller.completeCurrentRequest();
             } catch (InterruptedException e) {
 
                 Thread.currentThread().interrupt();

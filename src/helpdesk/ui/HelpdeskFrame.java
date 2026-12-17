@@ -27,19 +27,21 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@code LinkedBlockingQueue}, and the timer drains that queue here.
  */
 public final class HelpdeskFrame extends JFrame {
+    private static final long serialVersionUID = 1L;
 
     // Colour palette — Navy Blue Dark (Option B)  ─────────────────────────────
-    static final Color BG_DARK       = new Color(10,  15,  40);   // deep navy
-    static final Color BG_CARD       = new Color(16,  24,  60);   // navy card
-    static final Color BG_CARD2      = new Color(22,  33,  75);   // slightly lighter navy
-    static final Color ACCENT_BLUE   = new Color(70, 140, 255);   // bright blue
-    static final Color ACCENT_GREEN  = new Color(50, 210, 120);   // green
-    static final Color ACCENT_ORANGE = new Color(255, 160,  50);  // amber
-    static final Color ACCENT_RED    = new Color(220,  60,  60);  // red
-    static final Color ACCENT_PURPLE = new Color(160, 110, 240);  // purple
-    static final Color TEXT_PRIMARY  = new Color(220, 230, 255);  // near-white w/ blue tint
-    static final Color TEXT_MUTED    = new Color(110, 130, 180);  // muted navy-blue
-    static final Color BORDER_COLOR  = new Color(40,  55, 110);   // navy border
+    // Clean light workspace with a restrained amber identity and high-contrast text.
+    static final Color BG_DARK       = new Color(244, 246, 248);  // application canvas
+    static final Color BG_CARD       = new Color(255, 255, 255);  // primary surfaces
+    static final Color BG_CARD2      = new Color(248, 250, 252);  // secondary surfaces
+    static final Color ACCENT_BLUE   = new Color(178,  89,  22);  // primary amber
+    static final Color ACCENT_GREEN  = new Color( 30, 125,  82);  // accepted / completed
+    static final Color ACCENT_ORANGE = new Color(190, 105,  20);  // active / serving
+    static final Color ACCENT_RED    = new Color(180,  55,  48);  // rejected / stop
+    static final Color ACCENT_PURPLE = new Color( 15, 118, 110);  // secondary teal
+    static final Color TEXT_PRIMARY  = new Color( 26,  35,  45);  // primary ink
+    static final Color TEXT_MUTED    = new Color( 82,  96, 110);  // readable secondary text
+    static final Color BORDER_COLOR  = new Color(216, 223, 230);  // subtle neutral border
 
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -61,8 +63,8 @@ public final class HelpdeskFrame extends JFrame {
 
         setTitle("Smart College Helpdesk — OS Simulation");
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
-        setSize(1050, 740);
-        setMinimumSize(new Dimension(900, 640));
+        setSize(1240, 700);
+        setMinimumSize(new Dimension(1050, 620));
         setLocationRelativeTo(null);
         getContentPane().setBackground(BG_DARK);
 
@@ -100,6 +102,8 @@ public final class HelpdeskFrame extends JFrame {
         JTabbedPane tabs = new JTabbedPane(JTabbedPane.TOP);
         tabs.setBackground(BG_DARK);
         tabs.setForeground(TEXT_PRIMARY);
+        tabs.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        tabs.setOpaque(true);
         tabs.setFont(new Font("Segoe UI", Font.BOLD, 13));
         tabs.addTab("🏫  Dashboard",          dashboard);
         tabs.addTab("🔒  Sync Monitor",       syncMonitor);
@@ -111,16 +115,19 @@ public final class HelpdeskFrame extends JFrame {
         JPanel header = new JPanel(new BorderLayout());
         header.setBackground(BG_CARD);
         header.setBorder(BorderFactory.createMatteBorder(0, 0, 2, 0, BORDER_COLOR));
-        header.setPreferredSize(new Dimension(0, 48));
+        header.setPreferredSize(new Dimension(0, 58));
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER_COLOR),
+                BorderFactory.createEmptyBorder(4, 10, 4, 10)));
 
         JLabel title = new JLabel("  Smart College Helpdesk  —  OS Synchronization Demo");
         title.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        title.setForeground(ACCENT_BLUE);
+        title.setForeground(TEXT_PRIMARY);
         header.add(title, BorderLayout.WEST);
 
-        JLabel sub = new JLabel("ReentrantLock  |  Semaphore  |  CountDownLatch  |  FIFO Queue   ");
+        JLabel sub = new JLabel("Threads  |  Semaphores  |  Mutual Exclusion  |  FIFO Queue   ");
         sub.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-        sub.setForeground(TEXT_MUTED);
+        sub.setForeground(ACCENT_BLUE);
         header.add(sub, BorderLayout.EAST);
         return header;
     }
@@ -151,7 +158,7 @@ public final class HelpdeskFrame extends JFrame {
         String id   = String.format("S%03d", n);
         String name = "Student-" + n;
         Request req = new Request(id, name, RequestType.randomType());
-        Thread  t   = new Thread(new StudentWorker(controller, req, 0), "Worker-" + id);
+        Thread  t   = new Thread(new StudentWorker(controller, req), "Worker-" + id);
         t.setDaemon(true);
         t.start();
     }
@@ -171,24 +178,19 @@ public final class HelpdeskFrame extends JFrame {
         System.exit(0);
     }
 
-    /** Resets the simulation: shuts down the old controller, creates a fresh one, restarts. */
+    /** Resets the simulation by opening a fresh frame with a fresh controller.
+     * The old controller is permanently shut down and must never be reused. */
     public void doReset() {
         uiTimer.stop();
         controller.shutdown();
-        try { if (assistantThread != null) assistantThread.join(1500); }
-        catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+        dispose();
 
-        // Publish RESET event on old controller so panels clear themselves
-        controller.publishEvent(UiEvent.reset());
-        drainEvents();
-
-        // Restart with a fresh controller state — reuse existing HelpdeskController
-        // instance is not possible (fields are final); restart the assistant thread.
-        studentSeq.set(1);
-        startAssistant();
-        uiTimer.start();
-        dashboard.onReset();
-        syncMonitor.onReset();
-        history.onReset();
+        // A controller owns one lifecycle. Reusing it after shutdown would leave
+        // running=false and the restarted assistant would exit immediately.
+        // A new frame also rebuilds every panel against the new controller.
+        SwingUtilities.invokeLater(() -> {
+            HelpdeskFrame freshFrame = new HelpdeskFrame(new HelpdeskController());
+            freshFrame.setVisible(true);
+        });
     }
 }

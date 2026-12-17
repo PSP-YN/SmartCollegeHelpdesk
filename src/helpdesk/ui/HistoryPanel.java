@@ -27,6 +27,7 @@ import static helpdesk.ui.HelpdeskFrame.*;
  * <p>All rows are added on the EDT via {@link #onEvent(UiEvent)}.
  */
 public final class HistoryPanel extends JPanel {
+    private static final long serialVersionUID = 1L;
 
     private static final DateTimeFormatter TIME_FMT =
             DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -311,6 +312,7 @@ public final class HistoryPanel extends JPanel {
     // ── Custom renderer ───────────────────────────────────────────────────────
 
     private static final class HistoryRenderer extends DefaultTableCellRenderer {
+        private static final long serialVersionUID = 1L;
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value,
                 boolean sel, boolean foc, int row, int col) {

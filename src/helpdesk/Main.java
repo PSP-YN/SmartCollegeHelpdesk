@@ -1,24 +1,25 @@
 package helpdesk;
 
 import helpdesk.core.HelpdeskController;
+import helpdesk.core.HelpdeskSyncTest;
 import helpdesk.ui.HelpdeskFrame;
 
 import javax.swing.SwingUtilities;
 
-/**
- * Application entry point.
- *
- * <p>Creates the shared {@link HelpdeskController} and passes it to the Swing
- * frame, which is constructed and shown on the Event Dispatch Thread.
- * All backend threads are started from the frame after it is visible.
- */
+/** Starts the graphical application or the automatic synchronization test. */
 public final class Main {
+    private Main() {
+    }
 
-    private Main() {}
+    public static void main(String[] args) throws Exception {
+        if (args.length > 0 && "--test".equals(args[0])) {
+            HelpdeskSyncTest.main(new String[0]);
+            return;
+        }
 
-    public static void main(String[] args) {
         HelpdeskController controller = new HelpdeskController();
 
+        // Swing components must be created on the Event Dispatch Thread.
         SwingUtilities.invokeLater(() -> {
             HelpdeskFrame frame = new HelpdeskFrame(controller);
             frame.setVisible(true);
